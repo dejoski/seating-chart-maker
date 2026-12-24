@@ -7,15 +7,17 @@ import { loadChart, saveChart, backupJson, restoreJson } from './lib/storage';
 import { escapeHtml as e, sortName, toCsv } from './lib/text';
 import { consumeUnlockParam, isUnlocked, setUnlocked, Product } from './lib/unlock';
 import { looksLikeEmail, sendProductEvent } from './lib/events';
+import { recordAnalytics, type AnalyticsEvent } from './lib/analytics';
 import { PRINT_KIT_LINK, TEACHER_PACK_LINK, PRINT_KIT_PRICE, TEACHER_PACK_PRICE, FREE_GIVEAWAY } from './config';
 import { DESIGNS } from './lib/printkit';
 
 
-function download(name: string, data: BlobPart, type: string) {
+function download(name: string, data: BlobPart, type: string, event?: AnalyticsEvent) {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  if (event) recordAnalytics(event);
 }
 
 const MODE_LABEL: Record<Mode, string> = { wedding: 'Wedding', classroom: 'Classroom', event: 'Event' };
@@ -201,7 +203,7 @@ function init(el: HTMLElement) {
         tents: () => k.nameTents(chart, design), subplan: () => k.subPlan(chart),
       };
       if ((d.kit === 'tents' || d.kit === 'subplan') ? !isUnlocked('teacher') : !isUnlocked('printkit')) return;
-      download(fname(d.kit + '.pdf').replace('.pdf.pdf', '.pdf'), (await run[d.kit]()) as BlobPart, 'application/pdf');
+      download(fname(d.kit + '.pdf').replace('.pdf.pdf', '.pdf'), (await run[d.kit]()) as BlobPart, 'application/pdf', 'scm_addon_export');
       return;
     }
     if (d.free || d.buy) {
@@ -216,6 +218,8 @@ function init(el: HTMLElement) {
         buyNotice[p] = true;
       }
       setUnlocked(p);
+      if (d.buy) recordAnalytics('scm_buy_intent');
+      else if (isUnlocked(p)) recordAnalytics('scm_free_unlock');
       render();
       return;
     }
@@ -232,7 +236,7 @@ function init(el: HTMLElement) {
         if (gs.length) commit(() => { chart.guests.push(...gs); });
         return;
       }
-      case 'tpl': return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv');
+      case 'tpl': return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv', 'scm_template_download');
       case 'gdel': { const id = selected!; selected = null; return commit(() => { chart.guests = chart.guests.filter((g) => g.id !== id); delete chart.seat[id]; chart.rules = chart.rules.filter((r) => r.a !== id && r.b !== id); chart.locked = chart.locked.filter((x) => x !== id); }); }
       case 'addt': {
         const shape = (el.querySelector<HTMLSelectElement>('#tshape')!.value) as Shape;
@@ -253,14 +257,14 @@ function init(el: HTMLElement) {
       case 'clear': warnings = []; return commit(() => { chart.seat = {}; chart.locked = []; });
       case 'undo': { const prev = undo.pop(); if (prev) { chart = normalizeChart(JSON.parse(prev)); saveChart(chart); render(); } return; }
       case 'reset': if (confirm('Start a new empty chart? (Tip: save a backup first.)')) commit(() => { chart = emptyChart(chart.mode); }); return;
-      case 'pdf': { const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf'); return; }
-      case 'png': { const { chartPng } = await import('./lib/png'); download(fname('png'), await chartPng(chart), 'image/png'); return; }
+      case 'pdf': { const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf', 'scm_export_pdf'); return; }
+      case 'png': { const { chartPng } = await import('./lib/png'); download(fname('png'), await chartPng(chart), 'image/png', 'scm_export_png'); return; }
       case 'csvout': {
         const tn = new Map(chart.tables.map((x) => [x.id, x.name]));
         const rows = [['Table', 'Name', 'Meal', 'Notes'], ...chart.tables.flatMap((x) => guestsAt(chart, x.id).map((g) => [x.name, g.name, g.meal, g.notes])), ...unseated(chart).map((g) => ['(not seated)', g.name, g.meal, g.notes])];
-        void tn; return download(fname('csv'), toCsv(rows), 'text/csv');
+        void tn; return download(fname('csv'), toCsv(rows), 'text/csv', 'scm_export_csv');
       }
-      case 'json': return download(fname('json'), backupJson(chart), 'application/json');
+      case 'json': return download(fname('json'), backupJson(chart), 'application/json', 'scm_export_backup');
     }
   });
   const fname = (ext: string) => `${(chart.title || 'seating-chart').replace(/[^\w-]+/g, '-').toLowerCase()}${ext.includes('.') ? '-' : '.'}${ext}`;
@@ -342,7 +346,7 @@ function init(el: HTMLElement) {
     const b = (ev.target as HTMLElement).closest('[data-template]') as HTMLElement | null;
     if (!b || el.contains(b)) return;
     const spec = b.dataset.template!;
-    if (spec === 'csv') return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv');
+    if (spec === 'csv') return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv', 'scm_template_download');
     const [m, count, layout] = spec.split(':');
     if (m !== chart.mode) { saveChart(chart); chart = loadChart(m as Mode) ?? emptyChart(m as Mode); undo.length = 0; warnings = []; }
     panel = 'tables'; view = 'plan';
