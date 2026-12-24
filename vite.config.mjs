@@ -13,6 +13,11 @@ const header = () => `<header class="top site">
 const footer = () => `<footer class="foot site">
   <nav aria-label="Footer">${navPages.map((p) => `<a href="%BASE%${p.path}">${esc(p.h1)}</a>`).join('')}<a href="%BASE%privacy/">Privacy</a></nav>
   <p>Free, no sign-up, no ads. Your list stays in your browser and is never uploaded.</p>
+  <section id="scm-analytics-choice" hidden aria-label="Optional analytics settings">
+    <p>Optional site-use analytics help improve the free tool. Your guest/student data stays on this device. <span data-scm-status></span></p>
+    <button type="button" class="btn ghost" data-scm-allow>Allow analytics</button>
+    <button type="button" class="btn ghost" data-scm-deny>Keep analytics off</button>
+  </section>
 </footer>`;
 
 function pageFor(filename) {
@@ -56,7 +61,7 @@ const site = {
         .replace('<!--@h1-->', `<h1>${esc(p.h1)}</h1>` + (p.lede ? `\n      <p class="lede">${esc(p.lede)}</p>` : ''))
         .replace('<!--@tool-->', p.noTool ? '' : `<div id="app" data-mode="${p.mode || 'wedding'}"${p.panel ? ` data-panel="${p.panel}"` : ''}><noscript>This seating chart tool needs JavaScript turned on.</noscript><p class="loading">Loading the seating chart tool…</p></div>`)
         .replace('<!--@content-->', content(p.content))
-        .replace('<!--@script-->', p.noTool && !p.script ? '' : `<script type="module" src="/src/${p.script || 'main'}.ts"></script>`)
+        .replace('<!--@script-->', p.noTool && !p.script ? (!p.noindex ? '<script type="module" src="/src/lib/analytics.ts"></script>' : '') : `<script type="module" src="/src/${p.script || 'main'}.ts"></script>`)
         .replace(/%MODE%/g, p.mode || 'wedding')
         .replace(/%BASE%/g, BASE);
     },
