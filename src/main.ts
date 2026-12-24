@@ -9,6 +9,7 @@ import { consumeUnlockParam, isUnlocked, setUnlocked, Product } from './lib/unlo
 import { looksLikeEmail, sendProductEvent } from './lib/events';
 import { recordAnalytics, type AnalyticsEvent } from './lib/analytics';
 import { PRINT_KIT_LINK, TEACHER_PACK_LINK, PRINT_KIT_PRICE, TEACHER_PACK_PRICE, FREE_GIVEAWAY } from './config';
+import * as printkit from './lib/printkit';
 import { DESIGNS } from './lib/printkit';
 
 
@@ -194,7 +195,7 @@ function init(el: HTMLElement) {
     if (d.view) { view = d.view as typeof view; render(); return; }
     if (d.layout) return applyLayout(d.layout);
     if (d.kit) {
-      const k = await import('./lib/printkit');
+      const k = printkit;
       const v = (id: string) => el.querySelector<HTMLSelectElement>(id)?.value ?? '';
       const design = Number(v('#kDesign')) || 0;
       const run: Record<string, () => Promise<Uint8Array>> = {
