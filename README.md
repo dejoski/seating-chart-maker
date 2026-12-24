@@ -95,7 +95,7 @@ This is spoofable by design, which is fine for a low-price MVP. The planned next
 
 ## Privacy
 
-There are no cookies, analytics, ads or third-party scripts. The Content-Security-Policy in `_headers` (Cloudflare) allows same-origin scripts only.
+Guest and student chart data never leaves the browser. Optional, dedicated GA4 (G-FHW56S59GV) loads only after the visitor chooses Allow analytics in the footer, on allowlisted canonical GitHub Pages URLs without query strings or fragments. No ads signals or enhanced measurement; no names, email, chart details or filenames are sent. Cookie settings are scoped to this project. Existing product offer counters and expressly submitted notify-me email are separate and unchanged. Analytics can be disabled in the footer. The Cloudflare Content-Security-Policy allows only the needed analytics origins in addition to the existing static-site policy.
 
 ## Code map
 
