@@ -16,7 +16,7 @@ export interface ArrangeResult {
   seat: Record<string, string>;
   unseated: string[];
   warnings: string[];
-  /** Number of rule violations in the chosen result (0 = every rule satisfied). */
+  /** Conflicts in the resulting seated chart; unseated guests are reported separately. */
   violations: number;
 }
 
@@ -122,11 +122,11 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
   const lockedSeat = new Map<string, string>();
   for (const id of chart.locked) {
     const t = chart.seat[id];
-    if (t && tableIds.has(t)) lockedSeat.set(id, t);
+    if (name.has(id) && t && tableIds.has(t)) lockedSeat.set(id, t);
   }
 
   // build clusters; split ones that cannot physically fit or contradict locks
-  let cl = clusters(chart);
+  const cl = clusters(chart);
   const units: { ids: string[]; fixed?: string }[] = [];
   for (const c of cl) {
     const inner = c.filter((a) => c.some((b) => apart.get(a)?.has(b)));
@@ -149,7 +149,6 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
     }
     units.push({ ids: c, fixed });
   }
-  cl = units.map((u) => u.ids);
 
   const degree = (u: { ids: string[] }) => u.ids.reduce((s, id) => s + (apart.get(id)?.size ?? 0), 0);
 
@@ -158,7 +157,6 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
     const used = new Map(tables.map((t) => [t.id, 0]));
     const at = new Map(tables.map((t) => [t.id, [] as string[]]));
     const unseatedIds: string[] = [];
-    let violations = 0;
     const put = (ids: string[], t: string) => {
       for (const id of ids) { seat[id] = t; at.get(t)!.push(id); }
       used.set(t, used.get(t)! + ids.length);
@@ -168,12 +166,24 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
       for (const nt of near.get(t)!) for (const other of at.get(nt)!) for (const id of ids) if (apart.get(id)?.has(other)) n++;
       return n;
     };
-    for (const u of order) if (u.fixed) {
-      put(u.ids, u.fixed);
-      if (used.get(u.fixed)! > cap.get(u.fixed)!) violations++;
-    }
+    // A lock applies to the individual guest, not to an unlimited number
+    // of unlocked relatives. Reserve every real lock before placing parties.
+    for (const [id, table] of lockedSeat) put([id], table);
+    const pending: { ids: string[]; fixed?: string }[] = [];
     for (const u of order) {
-      if (u.fixed) continue;
+      const ids = u.ids.filter((id) => !lockedSeat.has(id));
+      if (!ids.length) continue;
+      if (!u.fixed) {
+        pending.push({ ids });
+        continue;
+      }
+      const available = Math.max(0, cap.get(u.fixed)! - used.get(u.fixed)!);
+      if (available) put(ids.slice(0, available), u.fixed);
+      const overflow = ids.slice(available);
+      // Preserve actual locked seats; try to seat any overflow together elsewhere.
+      if (overflow.length) pending.push({ ids: overflow });
+    }
+    for (const u of pending) {
       const size = u.ids.length;
       const fits = tables.filter((t) => cap.get(t.id)! - used.get(t.id)! >= size);
       if (!fits.length) {
@@ -182,7 +192,6 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
           const any = tables.filter((t) => cap.get(t.id)! - used.get(t.id)! >= 1);
           if (!any.length) { unseatedIds.push(id); continue; }
           any.sort((a, b) => clashes([id], a.id) - clashes([id], b.id));
-          violations += clashes([id], any[0].id) + (size > 1 ? 1 : 0);
           put([id], any[0].id);
         }
         continue;
@@ -199,9 +208,10 @@ export function arrange(chart: Chart, opts: ArrangeOptions = {}): ArrangeResult 
         else score += free * 2 - sameGroup * 6 + otherGroup * 4 + r() * 0.5;
         if (score < bestScore) { bestScore = score; best = t; }
       }
-      violations += clashes(u.ids, best!.id);
       put(u.ids, best!.id);
     }
+    // Score exactly what the UI reports, including fixed/internal rule conflicts.
+    const violations = findConflictsWithNeighbours({ ...chart, seat }, near).length;
     return { seat, unseatedIds, violations };
   };
 
@@ -227,12 +237,20 @@ export interface Conflict { kind: ConflictKind; tables: string[]; guests: string
 
 /** Everything wrong with the chart as it currently stands (manual moves included). */
 export function findConflicts(chart: Chart, apartRadius = 0): Conflict[] {
+  return findConflictsWithNeighbours(chart, neighbourMap(chart.tables, apartRadius));
+}
+
+function findConflictsWithNeighbours(chart: Chart, near: Map<string, Set<string>>): Conflict[] {
   const out: Conflict[] = [];
   const name = new Map(chart.guests.map((g) => [g.id, g.name]));
   const tname = new Map(chart.tables.map((t) => [t.id, t.name]));
-  const near = neighbourMap(chart.tables, apartRadius);
+  const seatedCounts = new Map<string, number>();
+  for (const g of chart.guests) {
+    const table = chart.seat[g.id];
+    if (table && tname.has(table)) seatedCounts.set(table, (seatedCounts.get(table) ?? 0) + 1);
+  }
   for (const t of chart.tables) {
-    const n = chart.guests.filter((g) => chart.seat[g.id] === t.id).length;
+    const n = seatedCounts.get(t.id) ?? 0;
     if (n > t.seats) out.push({ kind: 'over', tables: [t.id], guests: [], message: `${t.name} has ${n} people but only ${t.seats} seats.` });
   }
   for (const r of chart.rules) {
