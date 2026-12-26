@@ -3,7 +3,7 @@ import { Chart, Guest, Mode, Shape, Table, clampSeats, emptyChart, guestsAt, nor
 import { parseGuests, CSV_TEMPLATE } from './lib/parse';
 import { arrange, findConflicts } from './lib/arrange';
 import { classroomLayout, ClassroomKind, eventLayout, nextSpot, roomSize, tableBox, weddingLayout } from './lib/layouts';
-import { loadChart, saveChart, backupJson, restoreJson } from './lib/storage';
+import { createChartStore, backupJson, restoreJson } from './lib/storage';
 import { escapeHtml as e, sortName, toCsv } from './lib/text';
 import { consumeUnlockParam, isUnlocked, setUnlocked, Product } from './lib/unlock';
 import { looksLikeEmail, sendProductEvent } from './lib/events';
@@ -40,7 +40,8 @@ function demo(mode: Mode): Chart {
 
 function init(el: HTMLElement) {
   const startMode = (el.dataset.mode as Mode) || 'wedding';
-  let chart: Chart = loadChart(startMode) ?? demo(startMode);
+  const drafts = createChartStore();
+  let chart = drafts.open(startMode, demo);
   let view: 'plan' | 'tables' | 'az' = 'plan';
   let panel: 'guests' | 'tables' | 'rules' = (el.dataset.panel as 'rules') || 'guests';
   let selected: string | null = null;
@@ -55,7 +56,7 @@ function init(el: HTMLElement) {
 
   const commit = (fn: () => void) => {
     undo.push(JSON.stringify(chart)); if (undo.length > 50) undo.shift();
-    fn(); saveChart(chart); render();
+    fn(); drafts.save(chart); render();
   };
 
   const seatGuest = (gid: string, tid: string | null) => commit(() => {
@@ -63,6 +64,7 @@ function init(el: HTMLElement) {
   });
 
   function render() {
+    const status = drafts.status(chart.mode);
     const conflicts = findConflicts(chart, apartRadius());
     const badTables = new Set(conflicts.flatMap((c) => c.tables));
     const badGuests = new Set(conflicts.filter((c) => c.kind === 'apart' || c.kind === 'together').flatMap((c) => c.guests));
@@ -124,7 +126,11 @@ function init(el: HTMLElement) {
       </div>
       <div class="bar exp"><span>Export:</span><button class="btn" id="pdf">PDF</button><button class="btn" id="png">PNG</button><button class="btn ghost" id="csvout">Caterer CSV</button><button class="btn ghost" id="json">Backup (.json)</button><label class="btn ghost file">Restore<input type="file" id="restore" accept=".json,application/json" hidden></label><button class="btn ghost" id="reset">New chart</button></div>
       ${paidPanel()}
-      <p class="privacy">🔒 Your list never leaves this device: everything is saved in your browser (localStorage). No sign-up, no upload.</p>`;
+      ${status === 'saved' || status === 'new'
+        ? '<p class="privacy">Your guest list stays on this device. ' + (status === 'saved' ? 'Saved in this browser.' : 'Edits save in this browser.') + '</p>'
+        : '<p role="alert"><strong>Changes only in this tab.</strong> ' +
+          (status === 'conflict' ? 'Another tab changed the saved chart.' : status === 'unreadable' ? 'The existing chart could not be read and was left untouched.' : 'Browser storage is unavailable or full.') +
+          ' Download a JSON backup before closing this tab. <button class="btn" id="backup-now">Download backup</button></p>'}`;
   }
 
   const OFFER: Record<Product, { name: string; price: string; blurb: string }> = {
@@ -190,7 +196,7 @@ function init(el: HTMLElement) {
     const b = t.closest('button, [data-guest], [data-table]') as HTMLElement | null;
     if (!b) return;
     const d = b.dataset;
-    if (d.mode) { saveChart(chart); chart = loadChart(d.mode as Mode) ?? demo(d.mode as Mode); selected = null; warnings = []; undo.length = 0; render(); return; }
+    if (d.mode) { if (d.mode === chart.mode) return; chart = drafts.open(d.mode as Mode, demo); selected = null; warnings = []; undo.length = 0; render(); return; }
     if (d.panel) { panel = d.panel as typeof panel; render(); return; }
     if (d.view) { view = d.view as typeof view; render(); return; }
     if (d.layout) return applyLayout(d.layout);
@@ -256,7 +262,7 @@ function init(el: HTMLElement) {
         return commit(() => { chart.seat = res.seat; });
       }
       case 'clear': warnings = []; return commit(() => { chart.seat = {}; chart.locked = []; });
-      case 'undo': { const prev = undo.pop(); if (prev) { chart = normalizeChart(JSON.parse(prev)); saveChart(chart); render(); } return; }
+      case 'undo': { const prev = undo.pop(); if (prev) { chart = normalizeChart(JSON.parse(prev)); drafts.save(chart); render(); } return; }
       case 'reset': if (confirm('Start a new empty chart? (Tip: save a backup first.)')) commit(() => { chart = emptyChart(chart.mode); }); return;
       case 'pdf': { const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf', 'scm_export_pdf'); return; }
       case 'png': { const { chartPng } = await import('./lib/png'); download(fname('png'), await chartPng(chart), 'image/png', 'scm_export_png'); return; }
@@ -265,6 +271,7 @@ function init(el: HTMLElement) {
         const rows = [['Table', 'Name', 'Meal', 'Notes'], ...chart.tables.flatMap((x) => guestsAt(chart, x.id).map((g) => [x.name, g.name, g.meal, g.notes])), ...unseated(chart).map((g) => ['(not seated)', g.name, g.meal, g.notes])];
         void tn; return download(fname('csv'), toCsv(rows), 'text/csv', 'scm_export_csv');
       }
+      case 'backup-now':
       case 'json': return download(fname('json'), backupJson(chart), 'application/json', 'scm_export_backup');
     }
   });
@@ -291,9 +298,26 @@ function init(el: HTMLElement) {
     if (t.dataset.tseats) { const id = t.dataset.tseats; return commit(() => { const x = chart.tables.find((q) => q.id === id); if (x) x.seats = clampSeats(Number(t.value)); }); }
     if (t.dataset.gf && selected) { const f = t.dataset.gf as 'name' | 'group' | 'meal' | 'notes'; const id = selected; return commit(() => { const g = chart.guests.find((q) => q.id === id); if (g && (f !== 'name' || t.value.trim())) g[f] = t.value.trim().slice(0, f === 'notes' ? 300 : 80); }); }
     if ((t.id === 'csv' || t.id === 'restore') && t.files?.[0]) {
-      const text = await t.files[0].text();
+      const file = t.files[0];
+      t.value = '';
+      let text: string;
+      try { text = await file.text(); }
+      catch { alert('Could not read the file. Your chart is unchanged.'); return; }
+      if (!el.contains(t)) { alert('Your chart changed while reading the file. Please choose the file again.'); return; }
       if (t.id === 'csv') { const gs = parseGuests(text); if (gs.length) commit(() => { chart.guests.push(...gs); }); }
-      else { try { const c = restoreJson(text, chart.mode); commit(() => { chart = c; }); } catch (err) { alert('Could not restore: ' + (err as Error).message); } }
+      else {
+        try {
+          const c = restoreJson(text, chart.mode);
+          if (!confirm(`Replace the ${c.mode} chart with this backup? You can undo this change.`)) return;
+          if (c.mode !== chart.mode) {
+            chart = drafts.open(c.mode, emptyChart);
+            undo.length = 0;
+          }
+          selected = null;
+          warnings = [];
+          commit(() => { chart = c; });
+        } catch (err) { alert('Could not restore: ' + (err as Error).message); }
+      }
     }
   });
 
@@ -349,14 +373,13 @@ function init(el: HTMLElement) {
     const spec = b.dataset.template!;
     if (spec === 'csv') return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv', 'scm_template_download');
     const [m, count, layout] = spec.split(':');
-    if (m !== chart.mode) { saveChart(chart); chart = loadChart(m as Mode) ?? emptyChart(m as Mode); undo.length = 0; warnings = []; }
+    if (m !== chart.mode) { chart = drafts.open(m as Mode, emptyChart); selected = null; undo.length = 0; warnings = []; }
     panel = 'tables'; view = 'plan';
     applyLayout(layout, Number(count));
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   render();
-  saveChart(chart);
   (window as unknown as { __scm: unknown }).__scm = { get chart() { return chart; } };
 }
 
