@@ -293,7 +293,20 @@ function init(el: HTMLElement) {
     if ((t.id === 'csv' || t.id === 'restore') && t.files?.[0]) {
       const text = await t.files[0].text();
       if (t.id === 'csv') { const gs = parseGuests(text); if (gs.length) commit(() => { chart.guests.push(...gs); }); }
-      else { try { const c = restoreJson(text, chart.mode); commit(() => { chart = c; }); } catch (err) { alert('Could not restore: ' + (err as Error).message); } }
+      else {
+        try {
+          const c = restoreJson(text, chart.mode);
+          if (c.mode !== chart.mode) {
+            const previous = loadChart(c.mode);
+            if (previous && !confirm(`Restore this ${c.mode} backup over your saved ${c.mode} chart? You can undo this restore before leaving this chart.`)) { t.value = ''; return; }
+            saveChart(chart);
+            chart = previous ?? emptyChart(c.mode);
+            undo.length = 0;
+            selected = null; warnings = [];
+          }
+          commit(() => { chart = c; });
+        } catch (err) { alert('Could not restore: ' + (err as Error).message); }
+      }
     }
   });
 

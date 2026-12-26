@@ -1,4 +1,4 @@
-import { Chart, Mode, emptyChart, normalizeChart } from './model';
+import { Chart, Mode, normalizeChart } from './model';
 
 const KEY = (m: Mode) => `scm.chart.${m}`;
 const SAVED = (m: Mode) => `scm.saved.${m}`;
@@ -36,5 +36,5 @@ export function restoreJson(text: string, fallbackMode: Mode): Chart {
   const parsed = JSON.parse(text);
   const c = normalizeChart(parsed);
   if (!c.guests.length && !c.tables.length) throw new Error('That file has no guests or tables.');
-  return c.mode ? c : { ...emptyChart(fallbackMode), ...c };
+  return parsed?.mode === 'wedding' || parsed?.mode === 'classroom' || parsed?.mode === 'event' ? c : { ...c, mode: fallbackMode };
 }
