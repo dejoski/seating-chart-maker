@@ -26,6 +26,41 @@ describe('parse', () => {
     expect(gs.length).toBe(5);
     expect(gs.find((g) => g.name === 'Taylor Reed')!.notes).toBe('Nut allergy');
   });
+  it('detects delimiters in the first nonempty logical record, outside quotes', () => {
+    const fields = (input: string) => parseGuests(input).map((g) => [g.name, g.group, g.meal, g.notes]);
+    const cases: [string, string[][]][] = [
+      ['\r\nName\tGroup\tMeal\tNotes\r\nAri Sample\tG\tFish\tQuiet', [['Ari Sample','G','Fish','Quiet']]],
+      ['Ari Sample,G,Fish,"Quiet\tzone"\nMira Sample,H,Vegetarian,Window', [['Ari Sample','G','Fish','Quiet\tzone'],['Mira Sample','H','Vegetarian','Window']]],
+      ['"Last, Ari";G;Fish;"Quiet, please"\r\nMira Sample;H;Vegetarian;Window', [['Last, Ari','G','Fish','Quiet, please'],['Mira Sample','H','Vegetarian','Window']]],
+      ['Name,Group,Meal,Notes\rAri Sample,G,Fish,"Quiet\tzone"\rMira Sample,H,Vegetarian,Window', [['Ari Sample','G','Fish','Quiet\tzone'],['Mira Sample','H','Vegetarian','Window']]],
+      ['""\t""\t""\t""\r\nName\tGroup\tMeal\tNotes\r\nAri Sample\tG\tFish\tQuiet', [['Ari Sample','G','Fish','Quiet']]],
+      [',,,\r\nName,Group,Meal,Notes\r\nAri Sample,G,Fish,Quiet', [['Ari Sample','G','Fish','Quiet']]],
+      ['"""Ari"" Sample",G,Fish,"""quoted""\ttext"', [['"Ari" Sample','G','Fish','"quoted"\ttext']]],
+      ['  "Last, Ari" ; G ; Fish ; "Quiet, please"', [['Last, Ari','G','Fish','Quiet, please']]],
+      ['Ari "Nickname" Sample\nMorgan Sample', [['Ari "Nickname" Sample','','',''],['Morgan Sample','','','']]],
+      ['Ari Sample,G\tFish\tQuiet', [['Ari Sample,G','Fish','Quiet','']]],
+      ['Ari Sample;G,Fish,Quiet', [['Ari Sample;G','Fish','Quiet','']]],
+      ['  \r\n\t\n', []],
+      ['"";"";"";""\n"Last, Ari";G;Fish;Quiet', [['Last, Ari','G','Fish','Quiet']]],
+    ];
+    for (const [input, expected] of cases) expect(fields(input)).toEqual(expected);
+  });
+  it('preserves quoted fields across CSV, TSV and semicolon paste variants', () => {
+    const fields = [
+      ['Ari Sample, Jr.', 'Group\tOdd', 'Fish', 'One; two, "three"\r\nfour'],
+      ['Mira Sample', 'G', 'Vegetarian', 'Quiet'],
+    ];
+    const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    for (const delimiter of [',', ';', '\t'])
+      for (const eol of ['\n', '\r\n', '\r'])
+        for (const bom of ['', '\uFEFF'])
+          for (const leading of ['', '  ' + eol])
+            for (const header of [false, true]) {
+              const rows = header ? [['Name', 'Group', 'Meal', 'Notes'], ...fields] : fields;
+              const input = bom + leading + rows.map((row) => row.map(quote).join(delimiter)).join(eol) + eol;
+              expect(parseGuests(input).map((g) => [g.name, g.group, g.meal, g.notes])).toEqual(fields);
+            }
+  });
 });
 
 describe('text + model', () => {

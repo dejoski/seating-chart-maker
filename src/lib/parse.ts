@@ -2,8 +2,35 @@ import { Guest, uid } from './model';
 
 /** Minimal RFC-4180-ish CSV/TSV parser (handles quotes, escaped quotes, CRLF). */
 export function parseDelimited(text: string): string[][] {
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-  const delim = firstLine.includes('\t') ? '\t' : firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',';
+  // Detect delimiters in the first nonempty logical record, not in quoted fields.
+  let tab = false, comma = false, semicolon = false;
+  let quoted = false, fieldStart = true, nonempty = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { nonempty = true; i++; }
+        else quoted = false;
+      } else if (c.trim()) nonempty = true;
+      continue;
+    }
+    if (c === '"' && fieldStart) { quoted = true; continue; }
+    if (c === '\n' || c === '\r') {
+      if (nonempty) break;
+      tab = comma = semicolon = false;
+      fieldStart = true;
+      continue;
+    }
+    if (c === '\t' || c === ',' || c === ';') {
+      if (c === '\t') tab = true;
+      else if (c === ',') comma = true;
+      else semicolon = true;
+      fieldStart = true;
+      continue;
+    }
+    if (c.trim()) { fieldStart = false; nonempty = true; }
+  }
+  const delim = tab ? '\t' : semicolon && !comma ? ';' : ',';
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
