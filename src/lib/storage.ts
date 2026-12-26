@@ -7,15 +7,29 @@ function ls(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
+export function readChart(mode: Mode): { chart: Chart | null; readable: boolean } {
+  try {
+    const s = ls();
+    if (!s) return { chart: null, readable: false };
+    const raw = s.getItem(KEY(mode));
+    if (raw === null) return { chart: null, readable: true };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { chart: null, readable: false };
+    return { chart: { ...normalizeChart(parsed), mode }, readable: true };
+  } catch { return { chart: null, readable: false }; }
+}
+
 export function loadChart(mode: Mode): Chart | null {
-  const s = ls();
-  const raw = s?.getItem(KEY(mode));
-  if (!raw) return null;
-  try { return { ...normalizeChart(JSON.parse(raw)), mode }; } catch { return null; }
+  return readChart(mode).chart;
 }
 
 export function saveChart(chart: Chart): boolean {
-  try { ls()?.setItem(KEY(chart.mode), JSON.stringify(chart)); return true; } catch { return false; }
+  try {
+    const s = ls();
+    if (!s) return false;
+    s.setItem(KEY(chart.mode), JSON.stringify(chart));
+    return true;
+  } catch { return false; }
 }
 
 export interface SavedEntry { name: string; savedAt: number; chart: Chart }

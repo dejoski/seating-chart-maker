@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Chart, Mode, emptyChart, normalizeChart } from '../src/lib/model';
-import { backupJson, loadChart, restoreJson, saveChart } from '../src/lib/storage';
+import { backupJson, loadChart, readChart, restoreJson, saveChart } from '../src/lib/storage';
 import mainSource from '../src/main.ts?raw';
 
 const modes: Mode[] = ['wedding', 'classroom', 'event'];
@@ -28,18 +28,20 @@ afterEach(() => vi.unstubAllGlobals());
 // confirmation and render callback, not a second implementation of restore/Undo.
 function restoreHarness(initial: Chart, allow: boolean) {
   const commit = mainSource.match(/const commit = \(fn: \(\) => void\) => \{[\s\S]*?\n  \};/)?.[0];
+  const persist = mainSource.match(/const persist = \(\) => \{[\s\S]*?\n  \};/)?.[0];
+  const readMode = mainSource.match(/const readMode = \(mode: Mode\) => \{[\s\S]*?\n  \};/)?.[0];
   const undo = mainSource.match(/case 'undo': \{ ([^\n]+?) return; \}/)?.[1];
   const start = mainSource.indexOf("      else {", mainSource.indexOf("if (t.id === 'csv')"));
   const end = mainSource.indexOf("\n    }\n  });\n\n  // ---- mouse", start);
-  if (!commit || !undo || start < 0 || end < 0) throw new Error('Restore handler structure changed; update this regression harness.');
+  if (!commit || !persist || !readMode || !undo || start < 0 || end < 0) throw new Error('Restore handler structure changed; update this regression harness.');
   const body = mainSource.slice(start, end).trim().replace(/^else\s*\{/, '').replace(/\}\s*$/, '').replace('(err as Error)', 'err');
   const confirm = vi.fn(() => allow), alert = vi.fn();
   const t = { value: 'fictional-backup.json' };
-  const run = new Function('initial', 'saveChart', 'loadChart', 'restoreJson', 'emptyChart', 'normalizeChart', 'confirm', 'alert', 't',
-    'let chart=initial, undo=[], selected=null, warnings=[]; const render=()=>{};\n' +
+  const run = new Function('initial', 'saveChart', 'readChart', 'restoreJson', 'emptyChart', 'normalizeChart', 'confirm', 'alert', 't',
+    'let chart=initial, undo=[], selected=null, warnings=[], readable=true, storageNotice=""; const notSaved="Not saved"; const render=()=>{};\n' + persist + '\n' + readMode.replace('(mode: Mode)','(mode)') + '\n' +
     commit.replace('(fn: () => void)', '(fn)') + '\nfunction restore(text){' + body +
     '}\nfunction doUndo(){' + undo + '}\nreturn {restore,doUndo,get chart(){return chart}};');
-  const app = run(initial, saveChart, loadChart, restoreJson, emptyChart, normalizeChart, confirm, alert, t) as {
+  const app = run(initial, saveChart, readChart, restoreJson, emptyChart, normalizeChart, confirm, alert, t) as {
     restore(text: string): void; doUndo(): void; readonly chart: Chart;
   };
   return { app, confirm, alert, t };
