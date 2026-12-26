@@ -143,6 +143,27 @@ export async function tableNumbers(chart: Chart, design = 0): Promise<Uint8Array
   return doc.save();
 }
 
+/** Wrap to the actual embedded-font width; retain every printable character, including long tokens. */
+function wrappedText(raw: string, font: PDFFont, size: number, maxW: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of raw.split(/\r\n|\r|\n/)) {
+    let line = '';
+    for (const word of pdfSafe(paragraph).split(/\s+/).filter(Boolean)) {
+      const next = line ? line + ' ' + word : word;
+      if (font.widthOfTextAtSize(next, size) <= maxW) { line = next; continue; }
+      if (line) { lines.push(line); line = ''; }
+      for (const ch of word) {
+        if (line && font.widthOfTextAtSize(line + ch, size) > maxW) {
+          lines.push(line); line = '';
+        }
+        line += ch;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 /** Caterer sheet: guests and meals by table, with per-table and overall meal totals. */
 export async function catererSheet(chart: Chart): Promise<Uint8Array> {
   const { doc, bodyF, boldF } = await setup(1);
@@ -157,12 +178,21 @@ export async function catererSheet(chart: Chart): Promise<Uint8Array> {
   }
   const header = [`Caterer sheet: ${chart.title || 'Seating chart'}`, `Total seated: ${[...total.values()].reduce((a, b) => a + b, 0)}`, 'Meal totals: ' + ([...total].map(([m, n]) => `${m} ${n}`).join(', ') || 'none')];
   let page = doc.addPage([612, 792]); let y = 750;
-  header.forEach((h, i) => { page.drawText(pdfSafe(h).slice(0, 95), { x: 40, y, size: i ? 11 : 16, font: boldF }); y -= i ? 16 : 24; });
+  const drawRow = (text: string, x: number, font: PDFFont, size: number, step: number) => {
+    const wrapped = wrappedText(text, font, size, 612 - 40 - x);
+    // Keep a logical guest/header row intact where it fits on a fresh page.
+    if (wrapped.length * step <= 710 && y - (wrapped.length - 1) * step < 40) {
+      page = doc.addPage([612, 792]); y = 750;
+    }
+    for (const line of wrapped) {
+      if (y < 40) { page = doc.addPage([612, 792]); y = 750; }
+      if (line) page.drawText(line, { x, y, size, font });
+      y -= step;
+    }
+  };
+  header.forEach((h, i) => drawRow(h, 40, boldF, i ? 11 : 16, i ? 16 : 24));
   y -= 8;
-  for (const l of lines) {
-    if (y < 40) { page = doc.addPage([612, 792]); y = 750; }
-    page.drawText(pdfSafe(l.t).slice(0, 100), { x: 40, y, size: 10, font: l.b ? boldF : bodyF }); y -= 14;
-  }
+  for (const l of lines) drawRow(l.t, l.b ? 40 : 52, l.b ? boldF : bodyF, 10, 14);
   return doc.save();
 }
 
@@ -202,11 +232,22 @@ export async function subPlan(chart: Chart): Promise<Uint8Array> {
   let page = doc.addPage([612, 792]); let y = 740;
   page.drawText('Student notes for the substitute', { x: M, y, size: 16, font: boldF }); y -= 28;
   for (const g of [...chart.guests].sort((a, b) => sortName(a.name).localeCompare(sortName(b.name)))) {
-    if (y < 50) { page = doc.addPage([612, 792]); y = 750; }
-    page.drawText(pdfSafe(g.name).slice(0, 30), { x: M, y, size: 11, font: boldF });
-    page.drawText(pdfSafe(g.notes || '').slice(0, 60), { x: 220, y, size: 10, font: bodyF });
-    page.drawLine({ start: { x: M, y: y - 6 }, end: { x: 576, y: y - 6 }, thickness: 0.3, color: lib.rgb(0.7, 0.7, 0.7) });
-    y -= 24;
+    const names = wrappedText(g.name, boldF, 11, 220 - M - 10);
+    const notes = wrappedText(g.notes || '', bodyF, 10, 576 - 220);
+    const count = Math.max(names.length, notes.length);
+    const step = 14, height = Math.max(24, count * step + 10);
+    if (height <= 700 && y - (height - 24) < 50) {
+      page = doc.addPage([612, 792]); y = 750;
+    }
+    for (let i = 0; i < count; i++) {
+      if (y < 50) { page = doc.addPage([612, 792]); y = 750; }
+      if (names[i]) page.drawText(names[i], { x: M, y, size: 11, font: boldF });
+      if (notes[i]) page.drawText(notes[i], { x: 220, y, size: 10, font: bodyF });
+      if (i === count - 1) {
+        page.drawLine({ start: { x: M, y: y - 6 }, end: { x: 576, y: y - 6 }, thickness: 0.3, color: lib.rgb(0.7, 0.7, 0.7) });
+        y -= 24;
+      } else y -= step;
+    }
   }
   return doc.save();
 }
