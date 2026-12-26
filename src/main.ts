@@ -11,6 +11,7 @@ import { recordAnalytics, type AnalyticsEvent } from './lib/analytics';
 import { PRINT_KIT_LINK, TEACHER_PACK_LINK, PRINT_KIT_PRICE, TEACHER_PACK_PRICE, FREE_GIVEAWAY } from './config';
 import * as printkit from './lib/printkit';
 import { DESIGNS } from './lib/printkit';
+import { confirmPdfExport, type PdfExportKind } from './lib/pdf-text-preflight';
 
 
 function download(name: string, data: BlobPart, type: string, event?: AnalyticsEvent) {
@@ -229,6 +230,7 @@ function init(el: HTMLElement) {
         tents: () => k.nameTents(chart, design), subplan: () => k.subPlan(chart),
       };
       if ((d.kit === 'tents' || d.kit === 'subplan') ? !isUnlocked('teacher') : !isUnlocked('printkit')) return;
+      if (!confirmPdfExport(chart, d.kit as PdfExportKind, message => confirm(message))) return;
       download(fname(d.kit + '.pdf').replace('.pdf.pdf', '.pdf'), (await run[d.kit]()) as BlobPart, 'application/pdf', 'scm_addon_export');
       return;
     }
@@ -283,7 +285,7 @@ function init(el: HTMLElement) {
       case 'clear': warnings = []; return commit(() => { chart.seat = {}; chart.locked = []; });
       case 'undo': { const prev = undo.pop(); if (prev) { chart = normalizeChart(JSON.parse(prev)); persist(); render(); } return; }
       case 'reset': if (confirm('Start a new empty chart? (Tip: save a backup first.)')) commit(() => { chart = emptyChart(chart.mode); }); return;
-      case 'pdf': { const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf', 'scm_export_pdf'); return; }
+      case 'pdf': { if (!confirmPdfExport(chart, 'chart', message => confirm(message))) return; const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf', 'scm_export_pdf'); return; }
       case 'png': { const { chartPng } = await import('./lib/png'); download(fname('png'), await chartPng(chart), 'image/png', 'scm_export_png'); return; }
       case 'csvout': {
         const tn = new Map(chart.tables.map((x) => [x.id, x.name]));
