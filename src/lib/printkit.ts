@@ -102,6 +102,46 @@ export async function seatingSign(chart: Chart, o: SignOptions): Promise<Uint8Ar
   return doc.save();
 }
 
+/** Fit a supported table label inside the escort card's middle text band. */
+function escortLabel(text: string, font: PDFFont, maxW: number): { lines: string[]; size: number } {
+  if (font.widthOfTextAtSize(text, 12) <= maxW) return { lines: [text], size: 12 };
+  // Wrap at words where possible, falling back to character boundaries for
+  // long uninterrupted names. A 10 pt floor keeps the label readable.
+  for (let size = 12; size >= 10; size -= 0.5) {
+    const lines: string[] = [];
+    let line = '';
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      const next = line ? line + ' ' + word : word;
+      if (font.widthOfTextAtSize(next, size) <= maxW) { line = next; continue; }
+      if (line) { lines.push(line); line = ''; }
+      for (const ch of word) {
+        if (line && font.widthOfTextAtSize(line + ch, size) > maxW) {
+          lines.push(line); line = '';
+        }
+        line += ch;
+      }
+    }
+    if (line) lines.push(line);
+    if (lines.length <= 3 || (size === 10 && lines.length <= 4)) return { lines, size };
+  }
+  // A 60-character label can contain several wide expanded glyphs. If
+  // preserving every word boundary would need a fifth line, pack characters
+  // into the four-line band without reducing the readable font floor.
+  const lines: string[] = [];
+  let line = '';
+  for (const ch of text) {
+    if (line && font.widthOfTextAtSize(line + ch, 10) > maxW) {
+      lines.push(line.trimEnd()); line = '';
+    }
+    if (line || !/\s/.test(ch)) line += ch;
+  }
+  if (line) lines.push(line.trimEnd());
+  if (lines.length <= 4) return { lines, size: 10 };
+  // The editor and restored chart limit table names to 60 characters.
+  // Refuse an unsupported pathological input rather than clip text or overlap cards.
+  throw new Error('Table label is too long for an escort card. Shorten the table name and try again.');
+}
+
 /** Escort / place cards: Avery-style 10-up sheet (2 × 5 cards, 3.5 × 2 in) on US Letter. */
 export async function escortCards(chart: Chart, design = 0): Promise<Uint8Array> {
   const { doc, titleF, bodyF, ink, accent, paper } = await setup(design);
@@ -114,12 +154,20 @@ export async function escortCards(chart: Chart, design = 0): Promise<Uint8Array>
     const k = i % 10, x = left + (k % 2) * cw, y = 792 - top - (Math.floor(k / 2) + 1) * ch;
     const p = page!;
     p.drawRectangle({ x: x + 4, y: y + 4, width: cw - 8, height: ch - 8, color: paper, borderColor: accent, borderWidth: 0.75 });
+    const tl = pdfSafe(tn.get(chart.seat[g.id]) ?? '');
+    const label = escortLabel(tl, bodyF, cw - 30);
+    const roomy = label.lines.length >= 3;
     const nm = pdfSafe(g.name);
     let s = 18; while (s > 8 && titleF.widthOfTextAtSize(nm, s) > cw - 30) s -= 0.5;
-    p.drawText(nm, { x: x + (cw - titleF.widthOfTextAtSize(nm, s)) / 2, y: y + ch * 0.55, size: s, font: titleF, color: ink });
-    const tl = pdfSafe(tn.get(chart.seat[g.id]) ?? '');
-    p.drawText(tl, { x: x + (cw - bodyF.widthOfTextAtSize(tl, 12)) / 2, y: y + ch * 0.3, size: 12, font: bodyF, color: accent });
-    if (g.meal) { const m = pdfSafe(g.meal); p.drawText(m, { x: x + (cw - bodyF.widthOfTextAtSize(m, 8)) / 2, y: y + ch * 0.15, size: 8, font: bodyF, color: ink }); }
+    p.drawText(nm, { x: x + (cw - titleF.widthOfTextAtSize(nm, s)) / 2, y: y + (roomy ? 92 : ch * 0.55), size: s, font: titleF, color: ink });
+    const step = label.size * 1.45;
+    label.lines.forEach((line, i) => {
+      // Preserve the old one-line baseline. Longer labels stay in a fixed
+      // band between the name and meal, rather than crossing cut boundaries.
+      const baseline = label.lines.length === 1 ? ch * 0.3 : 48.5 + ((label.lines.length - 1) / 2 - i) * step;
+      p.drawText(line, { x: x + (cw - bodyF.widthOfTextAtSize(line, label.size)) / 2, y: y + baseline, size: label.size, font: bodyF, color: accent });
+    });
+    if (g.meal) { const m = pdfSafe(g.meal); p.drawText(m, { x: x + (cw - bodyF.widthOfTextAtSize(m, 8)) / 2, y: y + (roomy ? 13.5 : ch * 0.15), size: 8, font: bodyF, color: ink }); }
   });
   if (!guests.length) doc.addPage([612, 792]);
   return doc.save();
