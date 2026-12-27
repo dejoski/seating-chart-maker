@@ -29,10 +29,50 @@ export async function chartPdf(chart: Chart, opts: { footer?: boolean } = {}): P
     if (t.shape === 'round') p1.drawEllipse({ x: x + w / 2, y: y + h / 2, xScale: w / 2, yScale: h / 2, borderColor: rgb(0.3, 0.3, 0.35), borderWidth: 1 });
     else p1.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.3, 0.3, 0.35), borderWidth: 1 });
     const fs = Math.max(4, Math.min(9, 10 * scale));
-    p1.drawText(pdfSafe(t.name), { x: x + 4, y: y + h - fs - 3, size: fs, font: bold });
-    guestsAt(chart, t.id).forEach((g, i) => {
-      const ly = y + h - (i + 2) * (fs + 2) - 3;
-      if (ly > y) p1.drawText(pdfSafe(g.name).slice(0, 28), { x: x + 4, y: ly, size: fs * 0.9, font });
+    // Keep map labels inside the table, using the embedded font's actual
+    // width. The list pages below remain the complete name lookup.
+    const drawMapLabel = (value: string, baseline: number, size: number, face: typeof font) => {
+      // Conservative vertical bounds for the standard Helvetica faces.
+      const lower = baseline - size * 0.3, upper = baseline + size * 1.1;
+      if (lower < y + 1 || upper > y + h - 1) return;
+      let left = x + 4, right = x + w - 4;
+      if (t.shape === 'round') {
+        // The chord at the furthest text edge is the narrowest safe width.
+        const ry = h / 2 - 1, rx = w / 2 - 1;
+        if (ry <= 0 || rx <= 0) return;
+        const d = Math.max(Math.abs(lower - (y + h / 2)), Math.abs(upper - (y + h / 2)));
+        if (d >= ry) return;
+        const half = rx * Math.sqrt(1 - (d / ry) ** 2);
+        left = x + w / 2 - half + 2;
+        right = x + w / 2 + half - 2;
+      }
+      const width = right - left;
+      let text = pdfSafe(value);
+      if (!text || width <= 0) return;
+      if (face.widthOfTextAtSize(text, size) > width) {
+        const marker = '...';
+        if (face.widthOfTextAtSize(marker, size) > width) return;
+        let end = text.length;
+        while (end > 0 && face.widthOfTextAtSize(text.slice(0, end).trimEnd() + marker, size) > width) end--;
+        text = text.slice(0, end).trimEnd() + marker;
+      }
+      const start = t.shape === 'round' ? (left + right - face.widthOfTextAtSize(text, size)) / 2 : left;
+      p1.drawText(text, { x: start, y: baseline, size, font: face });
+    };
+    const gs = guestsAt(chart, t.id);
+    const step = fs + 2;
+    // Centre the visible stack in an ellipse rather than squeezing its
+    // heading against the narrow top edge. Very small maps may still omit
+    // rows that have no room; the full list pages are always available.
+    const roundRows = Math.min(gs.length + 1, Math.max(1, Math.floor((h - fs * 1.4 - 6) / step) + 1));
+    const headingY = t.shape === 'round'
+      ? y + h / 2 + (roundRows - 1) * step / 2 - fs * 0.4
+      : y + h - fs - 3;
+    drawMapLabel(t.name, headingY, fs, bold);
+    gs.forEach((g, i) => {
+      if (t.shape === 'round' && i + 1 >= roundRows) return;
+      const ly = t.shape === 'round' ? headingY - (i + 1) * step : y + h - (i + 2) * step - 3;
+      drawMapLabel(g.name, ly, fs * 0.9, font);
     });
   }
   const pages = [p1];
