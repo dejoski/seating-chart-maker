@@ -37,27 +37,77 @@ export async function chartPdf(chart: Chart, opts: { footer?: boolean } = {}): P
   }
   const pages = [p1];
 
-  // List pages
-  const lines: { text: string; bold?: boolean }[] = [];
+  // List pages: preserve complete guest / table text at readable 10 pt size.
+  const groups: { heading: string; rows: string[]; gapBefore?: boolean }[] = [];
   for (const t of chart.tables) {
     const gs = guestsAt(chart, t.id);
-    lines.push({ text: `${t.name} (${gs.length}/${t.seats})`, bold: true });
-    for (const g of gs) lines.push({ text: '   ' + g.name + (g.meal ? ' - ' + g.meal : '') });
+    groups.push({ heading: `${t.name} (${gs.length}/${t.seats})`, rows: gs.map((g) => g.name + (g.meal ? ' - ' + g.meal : '')) });
   }
   const un = unseated(chart);
-  if (un.length) { lines.push({ text: 'Not seated yet', bold: true }); un.forEach((g) => lines.push({ text: '   ' + g.name })); }
-  lines.push({ text: '' }, { text: 'Find your seat (A-Z)', bold: true });
+  if (un.length) groups.push({ heading: 'Not seated yet', rows: un.map((g) => g.name) });
   const tn = new Map(chart.tables.map((t) => [t.id, t.name]));
-  [...chart.guests].sort((a, b) => sortName(a.name).localeCompare(sortName(b.name))).forEach((g) => lines.push({ text: `   ${g.name} ... ${tn.get(chart.seat[g.id]) ?? '-'}` }));
-  const PW = 612, PH = 792, lh = 14, colW = (PW - 2 * M) / 2;
+  groups.push({
+    heading: 'Find your seat (A-Z)', gapBefore: true,
+    rows: [...chart.guests].sort((a, b) => sortName(a.name).localeCompare(sortName(b.name)))
+      .map((g) => `${g.name} ... ${tn.get(chart.seat[g.id]) ?? '-'}`),
+  });
+
+  const PW = 612, PH = 792, lh = 14, size = 10, colW = (PW - 2 * M) / 2;
+  const topY = PH - M - 10, bottomY = M + 24, columnGap = 12, hanging = 8;
+  const capacity = Math.floor((topY - bottomY) / lh) + 1;
   let page = doc.addPage([PW, PH]); pages.push(page);
-  let col = 0, y = PH - M - 10;
-  for (const l of lines) {
-    if (y < M + 24) {
-      if (col === 0) { col = 1; y = PH - M - 10; } else { page = doc.addPage([PW, PH]); pages.push(page); col = 0; y = PH - M - 10; }
+  let col = 0, y = topY;
+  const nextColumn = () => {
+    if (col === 0) col = 1;
+    else { page = doc.addPage([PW, PH]); pages.push(page); col = 0; }
+    y = topY;
+  };
+  const available = () => y < bottomY ? 0 : Math.floor((y - bottomY) / lh) + 1;
+
+  // Measure the actual embedded font, not character count. Break at spaces
+  // when possible, or within a long token without dropping any characters.
+  const wrap = (value: string, useBold: boolean, indent: number): string[] => {
+    const face = useBold ? bold : font;
+    const width = colW - columnGap - indent - hanging;
+    const lines: string[] = [];
+    let rest = pdfSafe(value);
+    while (rest.length) {
+      let end = 1;
+      while (end < rest.length && face.widthOfTextAtSize(rest.slice(0, end + 1), size) <= width) end++;
+      if (end < rest.length) {
+        const space = rest.lastIndexOf(' ', end);
+        if (space > 0) end = space;
+      }
+      lines.push(rest.slice(0, end).trimEnd());
+      rest = rest.slice(end).trimStart();
     }
-    if (l.text) page.drawText(pdfSafe(l.text).slice(0, 48), { x: M + col * colW, y, size: 10, font: l.bold ? bold : font });
-    y -= lh;
+    return lines.length ? lines : [''];
+  };
+  const drawRow = (lines: string[], useBold: boolean, indent: number, keepTogether = true) => {
+    // All ordinary rows fit in a full column; move the whole row if needed.
+    // An exceptionally oversized row can continue instead of losing text.
+    if (keepTogether && lines.length <= capacity && lines.length > available()) nextColumn();
+    lines.forEach((line, i) => {
+      if (!available()) nextColumn();
+      if (line) page.drawText(line, { x: M + col * colW + indent + (i ? hanging : 0), y, size, font: useBold ? bold : font });
+      y -= lh;
+    });
+  };
+
+  for (const group of groups) {
+    const heading = wrap(group.heading, true, 0);
+    const rows = group.rows.map((r) => wrap(r, false, 8));
+    const first = rows[0];
+    const keep = heading.length + (first?.length ?? 0);
+    let gap = group.gapBefore && y !== topY ? 1 : 0;
+    // Keep a heading with its first complete row whenever the pair fits.
+    // If it cannot fit in an entire column, keep at least the start together.
+    const needed = keep <= capacity ? keep : Math.min(capacity, heading.length + (first ? 1 : 0));
+    if (available() < needed + gap) { nextColumn(); gap = 0; }
+    if (gap) y -= lh;
+    drawRow(heading, true, 0, false);
+    if (first) drawRow(first, false, 8, false);
+    for (const row of rows.slice(1)) drawRow(row, false, 8);
   }
   if (footer) for (const p of pages) p.drawText(FOOTER, { x: M, y: 16, size: 8, font, color: rgb(0.45, 0.45, 0.5) });
   return doc.save();
