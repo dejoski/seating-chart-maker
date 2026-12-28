@@ -83,6 +83,16 @@ function init(el: HTMLElement) {
     if (tid) chart.seat[gid] = tid; else { delete chart.seat[gid]; chart.locked = chart.locked.filter((x) => x !== gid); }
   });
 
+  function focusGuest(gid: string) {
+    const buttons = Array.from(el.querySelectorAll<HTMLElement>('button[data-guest-select]')).filter(x => x.dataset.guestSelect === gid);
+    const visible = buttons.find(x => x.getClientRects().length > 0);
+    if (visible) { visible.focus(); return; }
+    const first = buttons[0];
+    const details = first?.closest('details');
+    if (details) details.open = true;
+    first?.focus();
+  }
+
   function render() {
     const conflicts = findConflicts(chart, apartRadius());
     const badTables = new Set(conflicts.flatMap((c) => c.tables));
@@ -92,7 +102,7 @@ function init(el: HTMLElement) {
     const seats = totalSeats(chart);
     const chip = (g: Guest, inTable = false) =>
       `<li class="chip${selected === g.id ? ' sel' : ''}${badGuests.has(g.id) ? ' bad' : ''}" data-guest="${g.id}" title="${e([g.group, g.meal, g.notes].filter(Boolean).join(' · '))}">` +
-      `<span class="nm">${e(g.name)}</span>` +
+      `<button type="button" class="nm" data-guest-select="${e(g.id)}" aria-pressed="${selected === g.id}">${e(g.name)}</button>` +
       (inTable ? `<button class="ic" data-lock="${g.id}" aria-label="${chart.locked.includes(g.id) ? 'Unlock' : 'Lock'} seat">${chart.locked.includes(g.id) ? '🔒' : '🔓'}</button><button class="ic" data-unseat="${g.id}" aria-label="Remove from table">×</button>` : '') + '</li>';
     const tableEl = (t: Table) => {
       const b = tableBox(t); const gs = guestsAt(chart, t.id);
@@ -137,7 +147,7 @@ function init(el: HTMLElement) {
         <button class="btn ghost" id="clear">Clear seats</button>
         <button class="btn ghost" id="undo" ${undo.length ? '' : 'disabled'}>Undo</button>
       </div>
-      <p class="stats">${chart.guests.length} ${person}s · ${chart.tables.length} ${chart.mode === 'classroom' ? 'desks/tables' : 'tables'} · ${seats} seats · ${un.length} not seated${selected ? ' · <b>Tap a table to seat the selected person</b>' : ''}</p>
+      <p class="stats">${chart.guests.length} ${person}s · ${chart.tables.length} ${chart.mode === 'classroom' ? 'desks/tables' : 'tables'} · ${seats} seats · ${un.length} not seated${selected ? ' · <b>Choose a table or tap it to seat the selected person</b>' : ''}</p>
       ${conflicts.length || warnings.length ? `<div class="warn" role="status"><b>${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}</b><ul>${[...warnings, ...conflicts.map((c) => c.message)].slice(0, 8).map((m) => `<li>${e(m)}</li>`).join('')}</ul></div>` : ''}
       <div class="tool">
         <aside class="side"><div class="seg small">${(['guests', 'tables', 'rules'] as const).map((p) => `<button data-panel="${p}" aria-pressed="${panel === p}">${p === 'guests' ? PERSON[chart.mode][0].toUpperCase() + PERSON[chart.mode].slice(1) + 's' : p[0].toUpperCase() + p.slice(1)}</button>`).join('')}</div>${panelHtml}</aside>
@@ -190,7 +200,7 @@ function init(el: HTMLElement) {
   }
 
   function editGuest(g: Guest) {
-    return `<div class="edit"><b>Edit</b> <input data-gf="name" value="${e(g.name)}" aria-label="Name"><input data-gf="group" value="${e(g.group)}" placeholder="Group" aria-label="Group"><input data-gf="meal" value="${e(g.meal)}" placeholder="Meal" aria-label="Meal"><input data-gf="notes" value="${e(g.notes)}" placeholder="Notes" aria-label="Notes"><button class="btn ghost" id="gdel">Delete</button></div>`;
+    return `<div class="edit"><b>Edit</b> <input data-gf="name" value="${e(g.name)}" aria-label="Name"><input data-gf="group" value="${e(g.group)}" placeholder="Group" aria-label="Group"><input data-gf="meal" value="${e(g.meal)}" placeholder="Meal" aria-label="Meal"><input data-gf="notes" value="${e(g.notes)}" placeholder="Notes" aria-label="Notes"><label class="lbl" for="seat-table">Table for ${e(g.name)}</label><select id="seat-table"><option value="" ${chart.seat[g.id] ? '' : 'selected'}>Not seated</option>${chart.tables.map(t => `<option value="${e(t.id)}" ${chart.seat[g.id] === t.id ? 'selected' : ''}>${e(t.name)}</option>`).join('')}</select><button type="button" class="btn" id="seat-apply">Apply table</button><button class="btn ghost" id="gdel">Delete</button></div>`;
   }
 
   function applyLayout(k: string, min = 0) {
@@ -252,16 +262,31 @@ function init(el: HTMLElement) {
       return;
     }
     if (d.lock) { const id = d.lock; return commit(() => { chart.locked = chart.locked.includes(id) ? chart.locked.filter((x) => x !== id) : [...chart.locked, id]; }); }
-    if (d.unseat) return seatGuest(d.unseat, null);
+    if (d.unseat) { if (ev.detail === 0) panel = 'guests'; seatGuest(d.unseat, null); if (ev.detail === 0) focusGuest(d.unseat); return; }
     if (d.tdel) { const id = d.tdel; return commit(() => { chart.tables = chart.tables.filter((x) => x.id !== id); for (const g of Object.keys(chart.seat)) if (chart.seat[g] === id) delete chart.seat[g]; }); }
     if (d.rdel) { const id = d.rdel; return commit(() => { chart.rules = chart.rules.filter((x) => x.id !== id); }); }
-    if (d.guest !== undefined && !dragMoved) { selected = selected === d.guest ? null : d.guest; panel = 'guests'; render(); return; }
+    const guestId = d.guestSelect ?? d.guest;
+    if (guestId !== undefined && !dragMoved) {
+      selected = selected === guestId ? null : guestId; panel = 'guests'; render();
+      if (d.guestSelect !== undefined && ev.detail === 0) {
+        if (selected) el.querySelector<HTMLElement>('#seat-table')?.focus();
+        else focusGuest(guestId);
+      }
+      return;
+    }
     if (d.table !== undefined && selected && !dragMoved) { const g = selected; selected = null; return seatGuest(g, d.table || null); }
     switch (b.id) {
       case 'add': {
         const ta = el.querySelector<HTMLTextAreaElement>('#paste')!;
         const gs = parseGuests(ta.value);
         if (gs.length) commit(() => { chart.guests.push(...gs); });
+        return;
+      }
+      case 'seat-apply': {
+        const target = el.querySelector<HTMLSelectElement>('#seat-table')?.value;
+        if (!selected || target === undefined || (target && !chart.tables.some(t => t.id === target))) return;
+        if ((chart.seat[selected] || '') !== target) seatGuest(selected, target || null);
+        el.querySelector<HTMLElement>('#seat-table')?.focus();
         return;
       }
       case 'tpl': return download('seating-chart-template.csv', CSV_TEMPLATE, 'text/csv', 'scm_template_download');
@@ -343,7 +368,7 @@ function init(el: HTMLElement) {
   el.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType === 'touch' || ev.button !== 0) return;
     const t = ev.target as HTMLElement;
-    if (t.closest('button, input, select')) return;
+    if (t.closest('button, input, select') && !t.closest('button[data-guest-select]')) return;
     const chipEl = t.closest('[data-guest]') as HTMLElement | null;
     const mover = t.closest('[data-move]') as HTMLElement | null;
     if (!chipEl && !mover) return;

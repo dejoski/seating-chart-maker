@@ -28,7 +28,8 @@ textarea{width:100%;resize:vertical}
 .ph{font-size:.95rem;margin:10px 0 4px}
 .pool{list-style:none;padding:4px;margin:0;display:flex;flex-wrap:wrap;gap:4px;min-height:40px;border:1px dashed var(--bd);border-radius:8px}
 .chip{display:inline-flex;align-items:center;gap:2px;background:#fff;border:1px solid var(--bd);border-radius:999px;padding:2px 8px;font-size:.85rem;cursor:grab;user-select:none;max-width:100%}
-.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:inherit;min-width:0}
+.chip .nm:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chip.sel{outline:2px solid var(--acc);background:var(--acc2)}.chip.bad{border-color:var(--bad);color:var(--bad)}
 .chip.ghost{position:fixed;pointer-events:none;z-index:99;opacity:.9;box-shadow:0 4px 12px #0003}
 .ic{border:0;background:none;cursor:pointer;padding:0 3px;font-size:.8rem;line-height:1;min-width:22px;min-height:22px}
