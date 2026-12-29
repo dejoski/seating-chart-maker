@@ -12,6 +12,7 @@ import { PRINT_KIT_LINK, TEACHER_PACK_LINK, PRINT_KIT_PRICE, TEACHER_PACK_PRICE,
 import * as printkit from './lib/printkit';
 import { DESIGNS } from './lib/printkit';
 import { confirmPdfExport, type PdfExportKind } from './lib/pdf-text-preflight';
+import { needsChartUnicode } from './lib/chart-unicode-policy';
 
 
 function download(name: string, data: BlobPart, type: string, event?: AnalyticsEvent) {
@@ -310,7 +311,7 @@ function init(el: HTMLElement) {
       case 'clear': warnings = []; return commit(() => { chart.seat = {}; chart.locked = []; });
       case 'undo': { const prev = undo.pop(); if (prev) { chart = normalizeChart(JSON.parse(prev)); persist(); render(); } return; }
       case 'reset': if (confirm('Start a new empty chart? (Tip: save a backup first.)')) commit(() => { chart = emptyChart(chart.mode); }); return;
-      case 'pdf': { if (!confirmPdfExport(chart, 'chart', message => confirm(message))) return; const { chartPdf } = await import('./lib/pdf'); download(fname('pdf'), (await chartPdf(chart)) as BlobPart, 'application/pdf', 'scm_export_pdf'); return; }
+      case 'pdf': { const exportChart = JSON.parse(JSON.stringify(chart)); const exportName = fname('pdf'); let unicodePack; if (needsChartUnicode(exportChart)) { try { unicodePack = await (await import('./lib/chart-unicode')).loadChartUnicodePack(); } catch { alert('The optional PDF font could not load. No PDF was created. Please retry or export CSV/backup.'); return; } } if (!confirmPdfExport(exportChart, 'chart', message => confirm(message), unicodePack?.preserves)) return; try { const { chartPdf } = await import('./lib/pdf'); download(exportName, (await chartPdf(exportChart, { unicodePack })) as BlobPart, 'application/pdf', 'scm_export_pdf'); } catch { alert('The PDF could not be exported. Your chart is unchanged. Please retry or export CSV/backup.'); } return; }
       case 'png': { const { chartPng } = await import('./lib/png'); download(fname('png'), await chartPng(chart), 'image/png', 'scm_export_png'); return; }
       case 'csvout': {
         const tn = new Map(chart.tables.map((x) => [x.id, x.name]));
