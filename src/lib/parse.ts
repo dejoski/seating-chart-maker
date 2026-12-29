@@ -93,6 +93,8 @@ export function parseGuests(text: string): Guest[] {
   const col = (k: string) => (hasHeader ? map.indexOf(k as never) : ({ name: 0, group: 1, meal: 2, notes: 3 } as Record<string, number>)[k] ?? -1);
   const iName = col('name'), iFirst = col('first'), iLast = col('last'), iGroup = col('group'), iMeal = col('meal'), iNotes = col('notes');
   const out: Guest[] = [];
+  // Match the guest editor's 80 UTF-16 code-unit limit without splitting a surrogate pair.
+  const guestField = (value: string) => value.slice(0, 80).replace(/[\uD800-\uDBFF]$/, '');
   for (const r of body) {
     const get = (i: number) => (i >= 0 && i < r.length ? r[i].trim() : '');
     let name = get(iName);
@@ -102,7 +104,7 @@ export function parseGuests(text: string): Guest[] {
     const people = splitLinkedNames(name);
     if (!people.length) continue;
     const party = people.length > 1 ? uid('p') : '';
-    for (const p of people) out.push({ id: uid('g'), name: p, group: get(iGroup).slice(0, 60), meal: get(iMeal).slice(0, 60), notes: get(iNotes).slice(0, 300), party });
+    for (const p of people) out.push({ id: uid('g'), name: p, group: guestField(get(iGroup)), meal: guestField(get(iMeal)), notes: get(iNotes).slice(0, 300), party });
   }
   return out;
 }
