@@ -12,6 +12,7 @@ const read = (f) => readFileSync(join(dist, f), 'utf8');
 for (const f of ['sitemap.xml', 'robots.txt', '_headers', '_redirects', 'og.png', 'favicon.svg', '06d19099c6a3bec051adf16175590868.txt']) if (!existsSync(join(dist, f))) fail(`missing ${f}`);
 
 const sitemap = existsSync(join(dist, 'sitemap.xml')) ? read('sitemap.xml') : '';
+if (/<lastmod>/i.test(sitemap)) fail('sitemap lastmod omitted until meaningful per-page dates are tracked');
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const expected = PAGES.filter((p) => !p.noindex).map((p) => SITE_URL + BASE + p.path);
 if (JSON.stringify(locs.sort()) !== JSON.stringify([...expected].sort())) fail(`sitemap mismatch:\n  got ${locs}\n  want ${expected}`);

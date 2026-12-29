@@ -67,8 +67,7 @@ const site = {
     },
   },
   generateBundle() {
-    const today = new Date().toISOString().slice(0, 10);
-    const urls = PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE_URL + BASE + p.path}</loc><lastmod>${today}</lastmod><priority>${p.priority || '0.7'}</priority></url>`);
+    const urls = PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE_URL + BASE + p.path}</loc><priority>${p.priority || '0.7'}</priority></url>`);
     this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n` });
     this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL + BASE}sitemap.xml\n` });
   },
