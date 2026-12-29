@@ -83,6 +83,18 @@ describe('text + model', () => {
   it('csv cells escape quotes and formula injection', () => {
     expect(toCsv([['=SUM(A1)', 'a,"b"']])).toBe('\'=SUM(A1),"a,""b"""\r\n');
   });
+  it('escapes additional spreadsheet formula starts without splitting ordinary note fields', () => {
+    const starters = ['=1+1', '+1', '-1', '@A1', '\tordinary', '\rordinary', '\n=1+1',
+      '＝1+1', '＋1', '－1', '＠A1', '   =1+1', '\u00a0＝1+1'];
+    for (const value of starters) {
+      const csv = toCsv([['Name', 'Meal', 'Notes'], ['Ari Sample', value, value]]);
+      const fields = parseDelimited(csv)[1];
+      expect(fields[1]).toBe("'" + value);
+      expect(fields[2]).toBe("'" + value);
+    }
+    const notes = 'Quiet; area, "window"\r\nCheck\twith kitchen';
+    expect(parseGuests(toCsv([['Name', 'Meal', 'Notes'], ['Ari Sample', 'Fish', notes]]))[0].notes).toBe(notes);
+  });
   it('escapes html', () => { expect(escapeHtml('<b x="1">&')).toBe('&lt;b x=&quot;1&quot;&gt;&amp;'); });
   it('normalizeChart drops junk and dangling references', () => {
     const c = normalizeChart({ mode: 'nope', guests: [{ id: 'a', name: 'A' }, { id: 'b', name: '' }], tables: [{ id: 't', seats: 99 }], seat: { a: 't', b: 't', z: 't' }, rules: [{ type: 'apart', a: 'a', b: 'zz' }], locked: ['a', 'q'] });
