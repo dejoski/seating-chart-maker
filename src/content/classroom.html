@@ -5,7 +5,7 @@
     <li><b>Choose a layout.</b> Under Tables → Quick layouts pick Rows (single desks), Pairs, Pods of 4, or a U-shape. “Front / board” is at the top of the floor plan. Drag desks to match your room.</li>
     <li><b>Add keep-apart rules.</b> In classroom mode a keep-apart rule means not at the same desk <em>and</em> not at a neighbouring desk or pod, so talkative pairs end up properly separated.</li>
     <li><b>Lock the seats that matter.</b> Seat students who need to be near the board, the door or you, and click the lock so shuffles never move them.</li>
-    <li><b>Shuffle.</b> “Random shuffle” gives a new random arrangement every time while still keeping every rule and lock. Use it when you rotate seats each unit or term.</li>
+    <li><b>Shuffle.</b> “Random shuffle” tries a fresh arrangement without moving locked seats, then flags rules it could not satisfy. Use it when you rotate seats each unit or term.</li>
     <li><b>Print.</b> The PDF gives you a floor plan for your desk or a substitute, plus an alphabetical list.</li>
   </ol>
   <h2>Which classroom layout works for what</h2>
@@ -28,7 +28,7 @@
   <section class="qa">
     <h2>Classroom seating chart questions</h2>
     <h3>Is the random seating chart generator truly random?</h3>
-    <p>Each shuffle uses a new random order, then applies your locks and keep-apart rules. If you have no rules, the result is a plain random arrangement.</p>
+    <p>The tool randomizes seating attempts while preserving locked placements and trying to satisfy keep-apart rules. If constraints conflict, it shows warnings. A shuffle can repeat an arrangement, especially when few layouts are possible.</p>
     <h3>Are student names uploaded anywhere?</h3>
     <p>No. Names stay in your browser’s local storage on your device; nothing is sent to a server. That makes it easier to use under school privacy policies, but check your own district’s rules.</p>
     <h3>Can I do a chart for each class period?</h3>
