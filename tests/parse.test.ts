@@ -61,6 +61,21 @@ describe('parse', () => {
               expect(parseGuests(input).map((g) => [g.name, g.group, g.meal, g.notes])).toEqual(fields);
             }
   });
+  it('imports an eight-person spreadsheet as guests, not existing seat assignments', () => {
+    const rows = Array.from({ length: 8 }, (_, i) => [
+      'Sample ' + (i + 1), 'Group ' + (i % 2), 'Meal ' + (i % 2), 'Note ' + (i + 1), i < 4 ? 'Table A' : 'Table B',
+    ]);
+    const csv = toCsv([['Name', 'Group', 'Meal', 'Notes', 'Table'], ...rows]);
+    const guests = parseGuests(csv);
+    expect(guests).toHaveLength(8);
+    expect(guests.map(g => [g.name, g.group, g.meal, g.notes])).toEqual(rows.map(r => r.slice(0, 4)));
+    const chart = normalizeChart({ guests, tables: [{ id: 'a', name: 'Table A', seats: 4 }, { id: 'b', name: 'Table B', seats: 4 }] });
+    expect(chart.seat).toEqual({});
+    const repeated = [...guests, ...parseGuests(csv)];
+    expect(repeated).toHaveLength(16);
+    expect(new Set(repeated.map(g => g.id)).size).toBe(16);
+    expect(rows.filter(r => r[4] === 'Table A')).toHaveLength(4);
+  });
   it('keeps editor-sized group and meal values during CSV import and caterer round-trip', () => {
     const name = '李, 小龍';
     const group = '界'.repeat(78) + '😀';

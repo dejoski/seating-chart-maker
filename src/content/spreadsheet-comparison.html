@@ -1,0 +1,24 @@
+<article class="content">
+  <p>If your guest list is still changing, keep it in Excel or Google Sheets. A spreadsheet is excellent for tracking who replied, meal choices and table numbers. Switch to a seating chart maker when you need to see where tables fit, move people around and check who must sit together or apart. You do not have to abandon your existing workbook.</p>
+  <h2>Which job needs which tool?</h2>
+  <div style="overflow-x:auto">
+    <table class="data">
+      <thead><tr><th scope="col">Task</th><th scope="col">A normal spreadsheet</th><th scope="col">Seating Chart Maker</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">RSVP tracking and shared edits</th><td>Strong fit; Google Sheets supports shared viewer, commenter and editor access.</td><td>The chart is saved on one browser/device, not synced collaboration or an RSVP tracker.</td></tr>
+        <tr><th scope="row">Count people at each table</th><td>Add a table column and a count formula.</td><td>Table capacities and unseated guests are part of the chart.</td></tr>
+        <tr><th scope="row">Keep certain guests together or apart</th><td>Record and check the relationships yourself, or build formulas/custom logic.</td><td>Set rules directly; auto-arrange tries to satisfy them and identifies conflicts.</td></tr>
+        <tr><th scope="row">See and print the room</th><td>Draw or use a layout template.</td><td>Arrange round/long tables on a floor plan and export PDF or PNG.</td></tr>
+        <tr><th scope="row">Share final assignments or keep editing</th><td>Share the workbook using its permission settings.</td><td>Export a table/name/meal/notes CSV to share; use JSON Backup to preserve the editable seating plan.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2>Use both without making two competing lists</h2>
+  <ol>
+    <li><strong>Keep your workbook as the RSVP source.</strong> One person per row is a good default. If assigned tables are in column E and your table label is in G2, <code>=COUNTIF(E2:E200,G2)</code> counts people at that table in Excel or Sheets. Compare that count to its capacity and extend the row range if needed. See <a href="https://support.microsoft.com/en-us/excel/get-started/use-the-countif-function-in-microsoft-excel">Excel COUNTIF</a> and <a href="https://support.google.com/docs/answer/3093480">Sheets COUNTIF</a>.</li>
+    <li><strong>Copy only the four fields you need:</strong> Name, Group, Meal, Notes. Paste them into the <a href="%BASE%">free seating chart maker</a> or use its <a href="%BASE%seating-chart-template/">blank CSV template</a> if you prefer a file. The import adds people to your chart; importing the same full list again can create duplicates. Existing table assignments in your spreadsheet are not imported as seats. Save a JSON backup before large changes.</li>
+    <li><strong>Finish seating in the planner.</strong> Add tables, <a href="%BASE%seating-chart-with-restrictions/">set rules</a> and lock fixed guests. Auto-arrange proposes a plan; review unresolved warnings and make adjustments. Download a PDF for the venue and a caterer CSV if needed. Keep the editable JSON backup on your own device; the exported CSV is a list, not a complete editable plan.</li>
+  </ol>
+  <h2>What about privacy?</h2>
+  <p>A local spreadsheet need not be uploaded either. Google Sheets is useful when several people need to edit the same file, using appropriate <a href="https://support.google.com/docs/answer/9331169">sharing permissions</a>. Seating Chart Maker keeps chart data in browser storage by default; save a backup before clearing browser data or switching devices. Optional analytics are off by default; see the <a href="%BASE%privacy/">privacy explanation</a>. Exported files can contain private notes and should only be shared with the people who need them. Follow your school or workplace data rules.</p>
+</article>

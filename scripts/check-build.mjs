@@ -47,6 +47,20 @@ for (const p of PAGES) {
     if (!existsSync(join(dist, rel))) fail(`${where}: broken link ${u}`);
   }
 }
+// The editorial comparison has no chart mount and must be reachable contextually.
+const comparisonPath = 'spreadsheet-vs-seating-chart-maker/';
+const comparison = read(comparisonPath + 'index.html');
+if (comparison.includes('id="app"')) fail('comparison must remain editorial, without chart mount');
+if ((comparison.match(/href="[^"]+\.css"/g) || []).length === 0) fail('comparison stylesheet missing');
+for (const path of ['', 'seating-chart-template/', 'seating-chart-with-restrictions/', 'privacy/']) {
+  if (!comparison.includes(`href="${BASE + path}"`)) fail(`comparison link missing: ${path}`);
+}
+for (const claim of ['importing the same full list again can create duplicates', 'not imported as seats', 'JSON backup', '=COUNTIF(E2:E200,G2)']) {
+  if (!comparison.includes(claim)) fail(`comparison guidance missing: ${claim}`);
+}
+const templateHtml = read('seating-chart-template/index.html');
+const comparisonLink = `href="${BASE + comparisonPath}"`;
+if (templateHtml.split(comparisonLink).length - 1 !== 1) fail('expected exactly one contextual template link to comparison');
 const js = PAGES.length && existsSync(join(dist, 'assets')) ? '' : '';
 void js;
 if (errors.length) { console.error('Build check FAILED:\n- ' + errors.join('\n- ')); process.exit(1); }
