@@ -61,6 +61,19 @@ describe('parse', () => {
               expect(parseGuests(input).map((g) => [g.name, g.group, g.meal, g.notes])).toEqual(fields);
             }
   });
+  it('keeps editor-sized group and meal values during CSV import and caterer round-trip', () => {
+    const name = '李, 小龍';
+    const group = '界'.repeat(78) + '😀';
+    const meal = 'Vegan — no dairy, no peanuts, no shellfish; no sesame or sesame oil, no egg';
+    const notes = 'Allergy: "no peanuts"\r\nCheck\twith kitchen';
+    const guest = parseGuests(toCsv([['Name', 'Group', 'Meal', 'Notes'], [name, group, meal, notes]]))[0];
+    expect([guest.name, guest.group, guest.meal, guest.notes]).toEqual([name, group, meal, notes]);
+    const caterer = parseGuests(toCsv([['Table', 'Name', 'Meal', 'Notes'], ['Table 1', name, meal, notes]]))[0];
+    expect([caterer.name, caterer.meal, caterer.notes]).toEqual([name, meal, notes]);
+    const crossing = '界'.repeat(79) + '😀';
+    const truncated = parseGuests(toCsv([['Name', 'Group', 'Meal', 'Notes'], [name, crossing, crossing, 'n'.repeat(301)]]))[0];
+    expect([truncated.group, truncated.meal, truncated.notes]).toEqual(['界'.repeat(79), '界'.repeat(79), 'n'.repeat(300)]);
+  });
 });
 
 describe('text + model', () => {
