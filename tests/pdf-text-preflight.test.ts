@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { chart, g, t } from './helpers';
 import { pdfTextWarning, confirmPdfExport, type PdfExportKind } from '../src/lib/pdf-text-preflight';
 import { pdfSafe } from '../src/lib/text';
+import { needsChartUnicode } from '../src/lib/chart-unicode-policy';
 import type { Chart } from '../src/lib/model';
 import * as printkit from '../src/lib/printkit';
 import { chartPdf } from '../src/lib/pdf';
@@ -82,11 +83,11 @@ async function invokePdf(c: Chart, kind: PdfExportKind, allow: boolean, unlocked
     return typeof value === 'function' ? (...args: unknown[]) => { generated++; return value(...args); } : value;
   } });
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  const run = new AsyncFunction('d','chart','printkit','el','isUnlocked','confirm','confirmPdfExport','loadPdf','download','fname','id',
+  const run = new AsyncFunction('d','chart','printkit','el','isUnlocked','confirm','confirmPdfExport','needsChartUnicode','loadPdf','download','fname','id',
     kit + "\n switch(id==='chart'?'pdf':'none'){" + ordinary + "}");
   await run(kind === 'chart' ? {} : { kit: kind }, c, generator,
     { querySelector: (selector: string) => ({value: selector === '#kSize' ? '11x17' : selector === '#kOrder' ? 'alpha' : '0'}) },
-    () => unlocked, (message: string) => { prompts.push(message); return allow; }, confirmPdfExport,
+    () => unlocked, (message: string) => { prompts.push(message); return allow; }, confirmPdfExport, needsChartUnicode,
     async () => { imports++; return { chartPdf: (input: Chart) => { generated++; return chartPdf(input); } }; },
     (name: string, data: Uint8Array, type: string, event: string) => records.push({name,data,type,event}), (ext: string) => 'sample.' + ext, kind);
   return { records, prompts, generated, imports };

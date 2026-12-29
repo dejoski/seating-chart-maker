@@ -5,7 +5,7 @@ export type PdfExportKind = 'chart' | 'sign' | 'escort' | 'numbers' | 'caterer' 
 type Field = 'guest/student names' | 'table names' | 'meal fields' | 'note fields' | 'chart title';
 
 /** Count actual PDF-character substitutions before an export. No chart text leaves the browser. */
-export function pdfTextWarning(chart: Chart, kind: PdfExportKind): string | null {
+export function pdfTextWarning(chart: Chart, kind: PdfExportKind, preserves: (value: string) => boolean = value => pdfSafe(value) === value): string | null {
   const ids = new Set(chart.tables.map(t => t.id));
   const seated = chart.guests.filter(g => ids.has(chart.seat[g.id]));
   const occupied = new Set(seated.map(g => chart.seat[g.id]));
@@ -13,7 +13,7 @@ export function pdfTextWarning(chart: Chart, kind: PdfExportKind): string | null
   const check = (field: Field, raw: string, wrapped = false) => {
     // The current note-preservation exports explicitly support line breaks.
     const value = wrapped ? raw.replace(/\r\n|\r|\n/g, '') : raw;
-    if (pdfSafe(value) !== value) counts.set(field, (counts.get(field) ?? 0) + 1);
+    if (!preserves(value)) counts.set(field, (counts.get(field) ?? 0) + 1);
   };
   if (kind === 'chart' || kind === 'sign' || kind === 'caterer' || kind === 'subplan')
     check('chart title', chart.title, kind === 'caterer');
@@ -35,7 +35,7 @@ export function pdfTextWarning(chart: Chart, kind: PdfExportKind): string | null
   return 'Some characters in this PDF will not keep their original spelling with the current PDF fonts. They may become question marks (?) or lose accents.\n\nAffected: ' + fields + '.\n\nYour chart stays unchanged. Cancel to use the CSV/backup with original text, or choose OK to continue with the altered PDF.';
 }
 
-export function confirmPdfExport(chart: Chart, kind: PdfExportKind, ask: (message: string) => boolean): boolean {
-  const warning = pdfTextWarning(chart, kind);
+export function confirmPdfExport(chart: Chart, kind: PdfExportKind, ask: (message: string) => boolean, preserves?: (value: string) => boolean): boolean {
+  const warning = pdfTextWarning(chart, kind, preserves);
   return warning === null || ask(warning);
 }
