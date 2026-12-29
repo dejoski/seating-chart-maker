@@ -30,8 +30,8 @@ export function sortName(name: string): string {
 }
 
 export function csvCell(v: string): string {
-  const s = /^[=+\-@\t\r]/.test(v) ? "'" + v : v; // avoid spreadsheet formula injection
-  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const s = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(v) ? "'" + v : v; // Reduce spreadsheet formula interpretation risk on initial import.
+  return /[",;\t\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
 export function toCsv(rows: string[][]): string {
