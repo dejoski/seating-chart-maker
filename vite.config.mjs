@@ -27,7 +27,9 @@ function pageFor(filename) {
 
 function head(p) {
   const url = SITE_URL + BASE + p.path;
-  const ld = {
+  const ld = p.noTool ? {
+    '@context': 'https://schema.org', '@type': 'WebPage', name: p.h1, url, description: p.description,
+  } : {
     '@context': 'https://schema.org', '@type': 'WebApplication', name: SITE_NAME, url: SITE_URL + BASE,
     applicationCategory: 'LifestyleApplication', operatingSystem: 'Any (web browser)', browserRequirements: 'Requires JavaScript',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },

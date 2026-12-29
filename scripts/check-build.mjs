@@ -34,6 +34,25 @@ for (const p of PAGES) {
     if (!h.includes('property="og:image"')) fail(`${where}: og:image`);
     if (!p.noTool && !h.includes('id="app"')) fail(`${where}: tool missing`);
   }
+  // Only pages that actually mount the app describe a WebApplication.
+  const ldScripts = [...h.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)];
+  if (p.noindex) {
+    if (ldScripts.length) fail(`${where}: noindex page should not publish JSON-LD`);
+  } else if (ldScripts.length !== 1) {
+    fail(`${where}: expected one JSON-LD item, found ${ldScripts.length}`);
+  } else {
+    try {
+      const ld = JSON.parse(ldScripts[0][1]);
+      if (p.noTool) {
+        if (ld['@type'] !== 'WebPage' || ld.url !== SITE_URL + BASE + p.path ||
+            ld.name !== p.h1 || ld.description !== p.description || 'offers' in ld)
+          fail(`${where}: editorial structured data must describe the actual page`);
+      } else if (ld['@type'] !== 'WebApplication' || ld.url !== SITE_URL + BASE ||
+                 ld.name !== 'Seating Chart Maker' || ld.offers?.price !== '0') {
+        fail(`${where}: app structured data changed unexpectedly`);
+      }
+    } catch { fail(`${where}: invalid JSON-LD`); }
+  }
   if (/FAQPage|HowTo"/.test(h)) fail(`${where}: FAQPage/HowTo schema not allowed`);
   if (/\(?\b\d{3}\)?[ .-]\d{3}-\d{4}\b/.test(h.replace(/<script[\s\S]*?<\/script>/g, ''))) fail(`${where}: looks like a phone number`);
   if (/testimonial|★|reviews?\)/i.test(h)) fail(`${where}: review/testimonial content not allowed`);
